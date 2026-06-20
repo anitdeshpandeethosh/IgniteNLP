@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enterprise RAG Auditor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .glass { background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen font-sans antialiased">
+    
+    <nav class="border-b border-gray-800 bg-gray-950 p-4">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <h1 class="text-xl font-bold bg-gradient-to-r from-purple-400 to-indigo-500 bg-clip-text text-transparent">Enterprise RAG Auditor</h1>
+            <div class="flex space-x-4 text-sm">
+                <span class="text-gray-400">Status: <span class="text-green-400">Qdrant Online</span> | <span class="text-green-400">Gemini Online</span></span>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto p-6 grid grid-cols-12 gap-6 mt-4">
+        
+        <!-- Upload Section -->
+        <div class="col-span-12 lg:col-span-4 space-y-6">
+            
+            <!-- Step 1: Knowledge Base -->
+            <div class="glass rounded-xl p-6">
+                <h2 class="text-lg font-semibold mb-2 text-white flex items-center">
+                    <span class="bg-purple-600 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs mr-2">1</span>
+                    Build Knowledge Base
+                </h2>
+                <p class="text-xs text-gray-400 mb-4">Upload regulatory guidelines to Qdrant Vector DB.</p>
+                <div class="border-2 border-dashed border-gray-700 rounded-lg p-4 text-center hover:border-purple-500 transition-colors">
+                    <input type="file" id="guidelineUpload" class="hidden" />
+                    <label for="guidelineUpload" class="cursor-pointer flex flex-col items-center">
+                        <svg class="w-6 h-6 text-gray-500 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
+                        <span class="text-sm font-medium text-gray-300">Select Guidelines PDF</span>
+                        <span class="text-xs text-gray-500 mt-1" id="guidelineName">No file selected</span>
+                    </label>
+                </div>
+                <button id="ingestBtn" class="w-full mt-4 bg-purple-600 hover:bg-purple-700 text-white text-sm font-medium py-2 px-4 rounded transition-colors disabled:opacity-50">
+                    Ingest into Qdrant
+                </button>
+                <div id="ingestStatus" class="text-xs text-green-400 mt-2 hidden text-center">Ingestion complete!</div>
+            </div>
+
+            <!-- Step 2: Audit -->
+            <div class="glass rounded-xl p-6">
+                <h2 class="text-lg font-semibold mb-2 text-white flex items-center">
+                    <span class="bg-blue-600 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs mr-2">2</span>
+                    Audit Protocol
+                </h2>
+                <p class="text-xs text-gray-400 mb-4">Upload clinical protocol to check against guidelines.</p>
+                <div class="border-2 border-dashed border-gray-700 rounded-lg p-4 text-center hover:border-blue-500 transition-colors">
+                    <input type="file" id="protocolUpload" class="hidden" />
+                    <label for="protocolUpload" class="cursor-pointer flex flex-col items-center">
+                        <svg class="w-6 h-6 text-gray-500 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        <span class="text-sm font-medium text-gray-300">Select Protocol PDF</span>
+                        <span class="text-xs text-gray-500 mt-1" id="protocolName">No file selected</span>
+                    </label>
+                </div>
+                <button id="auditBtn" class="w-full mt-4 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium py-2 px-4 rounded transition-colors disabled:opacity-50">
+                    Run RAG Audit
+                </button>
+            </div>
+            
+            <div class="glass rounded-xl p-6" id="scoreCard" style="display: none;">
+                <h3 class="text-sm text-gray-400 mb-1">Overall Compliance</h3>
+                <div class="text-4xl font-bold text-white flex items-end">
+                    <span id="complianceScore">0</span><span class="text-xl text-gray-500 ml-1">%</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results Section -->
+        <div class="col-span-12 lg:col-span-8">
+            <div class="glass rounded-xl p-6 min-h-[500px]">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-lg font-semibold text-white">Compliance Report</h2>
+                </div>
+
+                <div id="loadingState" class="hidden flex-col items-center justify-center py-20">
+                    <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-500 mb-4"></div>
+                    <p class="text-gray-400">Running Retrieval-Augmented Generation...</p>
+                </div>
+
+                <div id="resultsContainer" class="space-y-4">
+                    <div class="text-center py-20 text-gray-500">
+                        Upload guidelines first, then upload a protocol to see the RAG audit results.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const gInput = document.getElementById('guidelineUpload');
+        const pInput = document.getElementById('protocolUpload');
+        
+        let gFile = null;
+        let pFile = null;
+
+        gInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                gFile = e.target.files[0];
+                document.getElementById('guidelineName').textContent = gFile.name;
+            }
+        });
+
+        pInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                pFile = e.target.files[0];
+                document.getElementById('protocolName').textContent = pFile.name;
+            }
+        });
+
+        document.getElementById('ingestBtn').addEventListener('click', async () => {
+            if (!gFile) { alert("Select guidelines first."); return; }
+            document.getElementById('ingestBtn').disabled = true;
+            document.getElementById('ingestBtn').textContent = "Ingesting...";
+            
+            const fd = new FormData();
+            fd.append('file', gFile);
+            
+            try {
+                const res = await fetch('http://127.0.0.1:8000/api/guidelines', { method: 'POST', body: fd });
+                if(res.ok) {
+                    document.getElementById('ingestStatus').classList.remove('hidden');
+                }
+            } catch (e) {
+                alert("Error ingesting.");
+            }
+            document.getElementById('ingestBtn').textContent = "Ingest into Qdrant";
+            document.getElementById('ingestBtn').disabled = false;
+        });
+
+        document.getElementById('auditBtn').addEventListener('click', async () => {
+            if (!pFile) { alert("Select a protocol first."); return; }
+
+            const auditBtn = document.getElementById('auditBtn');
+            const loadingState = document.getElementById('loadingState');
+            const resultsContainer = document.getElementById('resultsContainer');
+            const scoreCard = document.getElementById('scoreCard');
+            const complianceScore = document.getElementById('complianceScore');
+
+            auditBtn.disabled = true;
+            loadingState.classList.remove('hidden');
+            resultsContainer.innerHTML = '';
+            scoreCard.style.display = 'none';
+
+            const formData = new FormData();
+            formData.append('file', pFile);
+
+            try {
+                const response = await fetch('http://127.0.0.1:8000/api/audit', { method: 'POST', body: formData });
+                const data = await response.json();
+                
+                loadingState.classList.add('hidden');
+                auditBtn.disabled = false;
+                
+                if (data.status === 'success') {
+                    scoreCard.style.display = 'block';
+                    complianceScore.textContent = data.results.compliance_score;
+                    
+                    data.results.findings.forEach(finding => {
+                        let sevColor = 'text-gray-400 bg-gray-400/10 border-gray-400/20';
+                        if (finding.severity.toUpperCase() === 'CRITICAL') sevColor = 'text-red-400 bg-red-400/10 border-red-400/20';
+                        else if (finding.severity.toUpperCase() === 'HIGH') sevColor = 'text-orange-400 bg-orange-400/10 border-orange-400/20';
+                        else if (finding.severity.toUpperCase() === 'MEDIUM') sevColor = 'text-yellow-400 bg-yellow-400/10 border-yellow-400/20';
+                        else if (finding.severity.toUpperCase() === 'LOW') sevColor = 'text-green-400 bg-green-400/10 border-green-400/20';
+                        
+                        const card = document.createElement('div');
+                        card.className = 'p-5 rounded-lg bg-gray-800/50 border border-gray-700 hover:border-gray-600 transition-colors';
+                        card.innerHTML = `
+                            <div class="flex justify-between items-start mb-3">
+                                <div class="flex items-center space-x-3">
+                                    <span class="px-2 py-0.5 text-xs font-bold rounded border uppercase ${sevColor}">${finding.severity}</span>
+                                    <span class="text-sm font-semibold text-blue-300">Guideline: ${finding.article}</span>
+                                </div>
+                                <span class="text-xs font-mono text-gray-500">Conf: ${(finding.confidence * 100).toFixed(0)}%</span>
+                            </div>
+                            <div class="mb-4">
+                                <span class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Protocol Violation:</span>
+                                <div class="p-3 mt-1 bg-red-900/20 rounded border-l-2 border-red-500/50 text-sm text-gray-300">
+                                    "${finding.evidence}"
+                                </div>
+                            </div>
+                            <div class="mb-4">
+                                <span class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Analysis:</span>
+                                <p class="mt-1 text-sm text-gray-300">${finding.reasoning}</p>
+                            </div>
+                            <div class="mb-2">
+                                <span class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Suggested Correction:</span>
+                                <div class="p-3 mt-1 bg-green-900/20 rounded border-l-2 border-green-500/50 text-sm text-green-300">
+                                    ${finding.suggested_correction || 'None provided.'}
+                                </div>
+                            </div>
+                        `;
+                        resultsContainer.appendChild(card);
+                    });
+                } else {
+                    resultsContainer.innerHTML = `<div class="text-red-400">Error processing document.</div>`;
+                }
+
+            } catch (error) {
+                loadingState.classList.add('hidden');
+                auditBtn.disabled = false;
+                resultsContainer.innerHTML = `<div class="text-red-400 p-4">Connection to backend failed.</div>`;
+            }
+        });
+    </script>
+</body>
+</html>
